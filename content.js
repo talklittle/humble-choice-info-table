@@ -146,83 +146,152 @@ async function extractProtonDBInfo() {
 }
 
 function extractHumbleChoice() {
-  // Try from webpack <script> in monthly URL, e.g. /membership/september-2025
-  var dataString = document.getElementById('webpack-monthly-product-data')?.textContent;
-  if (!dataString) {
-    // Try from webpack <script> in logged-in URL, /membership/home
-    dataString = document.getElementById('webpack-subscriber-hub-data')?.textContent;
-  }
-  if (dataString) {
-    const data = JSON.parse(dataString);
-    log('Humble Choice webpack info:', data);
+  const rows = parseFlightRows(readNextFlightPayload());
 
-    const contentChoiceData = data['contentChoiceOptions']['contentChoiceData'];
-    let gameData = contentChoiceData['game_data'];
-    let displayOrder = contentChoiceData['display_order'];
-
-    const gameInfo = createGamesAndOrderObjectFromHumble(gameData, displayOrder);
-    updateStoredInfo(gameInfo);
-
-    return;
-  }
-
-  // Get from DOM elements from top-level /membership URL
-  const dataEl = document.querySelector('button[data-content-choice-data]');
-  const orderEl = document.querySelector('button[data-display-order]');
-  if (dataEl && orderEl) {
-    let gameData = JSON.parse(dataEl.getAttribute('data-content-choice-data'));
-    let displayOrder = JSON.parse(orderEl.getAttribute('data-display-order'));
-    log('Found Humble Choice DOM elements');
-    
-    const gameInfo = createGamesAndOrderObjectFromHumble(gameData, displayOrder);
-    updateStoredInfo(gameInfo);
-
-    return;
-  }
-
-  log('No Humble Choice data found on this page');
-}
-
-function createGamesAndOrderObjectFromHumble(gameData, displayOrderByShortKey) {
-  let result = {};
-  let shortKeyToTitleMap = {};
-  for (let key in gameData) {
-    if (gameData.hasOwnProperty(key)) {
-      let gameInfo = gameData[key];
-      if (!gameInfo['platforms'] || gameInfo['platforms'].length == 0) {
-        // Not a game
-        continue;
-      }
-
-      let title = gameInfo['title'];
-      shortKeyToTitleMap[key] = title;
-
-      result[title] = {};
-
-      const steamAppId = getSteamAppIdFromHumbleGameInfo(gameInfo);
-      if (steamAppId) {
-        result[title]['steamAppId'] = steamAppId;
-        log('Found steamAppId ' + steamAppId);
-      }
+  let products;
+  for (const row of rows.values()) {
+    if (!row.includes('"subscriptionProducts"')) {
+      continue;
+    }
+    try {
+      products = findProperty(JSON.parse(row), 'subscriptionProducts');
+    } catch {
+      continue;
+    }
+    if (products) {
+      break;
     }
   }
 
-  result['__gameDisplayOrder__'] = displayOrderByShortKey.map((key) => shortKeyToTitleMap[key]).filter((title) => title);
-  log('Game display order:', result['__gameDisplayOrder__']);
-  
-  return result;
+  if (!products) {
+    log('No Humble Choice data found on this page');
+    return;
+  }
+  log('Humble Choice products:', products);
+
+  const gameInfo = createGamesAndOrderObjectFromHumble(products, rows);
+  updateStoredInfo(gameInfo);
 }
 
-function getSteamAppIdFromHumbleGameInfo(gameInfo) {
-  if (!gameInfo['tpkds']) {
+// Next.js inlines its React Server Components payload as
+// `self.__next_f.push([1, chunk])` scripts. Content scripts can't read the
+// page's `self.__next_f`, so collect the chunks from the DOM instead.
+function readNextFlightPayload() {
+  const prefix = 'self.__next_f.push(';
+  let payload = '';
+  for (const script of document.querySelectorAll('script:not([src])')) {
+    const text = script.textContent;
+    if (!text.startsWith(prefix)) {
+      continue;
+    }
+    const [type, chunk] = JSON.parse(text.slice(prefix.length, text.lastIndexOf(')')));
+    if (type === 1) {
+      payload += chunk;
+    }
+  }
+  return payload;
+}
+
+// Rows are `<id>:<json>\n`, or `<id>:T<hex length>,<text>` with no terminator,
+// where the length counts UTF-8 bytes.
+function parseFlightRows(payload) {
+  const bytes = new TextEncoder().encode(payload);
+  const decoder = new TextDecoder();
+  const rows = new Map();
+  let pos = 0;
+  while (pos < bytes.length) {
+    const colon = bytes.indexOf(0x3a /* : */, pos);
+    if (colon === -1) {
+      break;
+    }
+    const id = decoder.decode(bytes.subarray(pos, colon));
+    if (bytes[colon + 1] === 0x54 /* T */) {
+      const comma = bytes.indexOf(0x2c /* , */, colon);
+      const length = parseInt(decoder.decode(bytes.subarray(colon + 2, comma)), 16);
+      pos = comma + 1 + length;
+      rows.set(id, decoder.decode(bytes.subarray(comma + 1, pos)));
+    } else {
+      let newline = bytes.indexOf(0x0a /* \n */, colon);
+      if (newline === -1) {
+        newline = bytes.length;
+      }
+      rows.set(id, decoder.decode(bytes.subarray(colon + 1, newline)));
+      pos = newline + 1;
+    }
+  }
+  return rows;
+}
+
+function resolveFlightString(value, rows) {
+  if (typeof value !== 'string') {
     return undefined;
   }
-  for (const entry of gameInfo['tpkds']) {
-    if (entry['steam_app_id']) {
-      return entry['steam_app_id'];
+  if (value.startsWith('$$')) {
+    return value.slice(1);
+  }
+  if (value.startsWith('$')) {
+    return rows.get(value.slice(1));
+  }
+  return value;
+}
+
+function findProperty(value, key) {
+  if (!value || typeof value !== 'object') {
+    return undefined;
+  }
+  if (Object.hasOwn(value, key)) {
+    return value[key];
+  }
+  for (const child of Object.values(value)) {
+    const found = findProperty(child, key);
+    if (found !== undefined) {
+      return found;
     }
   }
   return undefined;
+}
+
+function createGamesAndOrderObjectFromHumble(products, flightRows) {
+  let result = {};
+  let displayOrder = [];
+  for (const product of products) {
+    // Detect as a game if there are any OS platforms or if delivered via Steam
+    const isGame = (Array.isArray(product['platforms']) && product['platforms'].length > 0) ||
+      product['deliveryMethods']?.includes('steam');
+    if (!isGame) {
+      continue;
+    }
+
+    const title = product['title'];
+    displayOrder.push(title);
+    result[title] = {};
+
+    const description = resolveFlightString(product['description'], flightRows);
+    const steamAppId = getSteamAppIdFromHumbleDescription(description);
+    if (steamAppId) {
+      result[title]['steamAppId'] = steamAppId;
+      log('Found steamAppId ' + steamAppId);
+    }
+  }
+
+  result['__gameDisplayOrder__'] = displayOrder;
+  log('Game display order:', result['__gameDisplayOrder__']);
+
+  return result;
+}
+
+// Descriptions copied from Steam embed media hosted under the game's app ID.
+// Ignore descriptions that mix media from several apps.
+function getSteamAppIdFromHumbleDescription(html) {
+  if (!html) {
+    return undefined;
+  }
+  const regex = /steamstatic\.com\/(?:store_item_assets\/)?steam\/apps\/(\d+)\//g;
+  const ids = new Set(Array.from(html.matchAll(regex), (match) => match[1]));
+  if (ids.size !== 1) {
+    return undefined;
+  }
+  return parseInt([...ids][0]);
 }
 
 function getSteamAppIdFromURL(urlString) {
