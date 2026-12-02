@@ -5,7 +5,7 @@ async function extractGameInfo() {
   if (currentDomain.includes('store.steampowered.com')) {
     await extractSteamInfo();
   } else if (currentDomain.includes('opencritic.com') && currentPath.startsWith('/game/')) {
-    extractOpenCriticInfo();
+    await extractOpenCriticInfo();
   } else if (currentDomain.includes('protondb.com')) {
     await extractProtonDBInfo();
   } else if (currentDomain.includes('humblebundle.com')) {
@@ -75,7 +75,7 @@ async function extractSteamInfo() {
   await insertStoredAlternateTitle(steamAppId, gameName);
 }
 
-function extractOpenCriticInfo() {
+async function extractOpenCriticInfo() {
   const gameName = document.querySelector('app-game-overview h1')?.textContent;
   if (!gameName) {
     return;
@@ -85,7 +85,7 @@ function extractOpenCriticInfo() {
   const score = scoreElement ? scoreElement.textContent.trim() : "--";
   const opencriticPage = removeURLQueryAndFragment(window.location.href);
   
-  updateStoredInfo({
+  await updateStoredInfo({
     [gameName]: {
       opencriticScore: score,
       opencriticPage: opencriticPage
@@ -95,13 +95,15 @@ function extractOpenCriticInfo() {
   // Handle cases where OpenCritic appends a parenthesized year to the title
   let gameNameWithYearRemoved = removeParenthesizedYearFromEnd(gameName);
   if (gameNameWithYearRemoved !== gameName) {
-    updateStoredInfo({
+    await updateStoredInfo({
       [gameNameWithYearRemoved]: {
         opencriticScore: score,
         opencriticPage: opencriticPage
       }
     });
   }
+
+  await insertStoredAlternateTitle(undefined, gameNameWithYearRemoved);
 }
 
 async function extractProtonDBInfo() {
@@ -334,27 +336,26 @@ function updateKnownInfo(knownInfo, gameInfo) {
 
 async function insertStoredAlternateTitle(steamAppId, gameName) {
   // Associate with Humble game that uses different title formatting,
-  // e.g. Roman numeral "II" instead of "2".
+  // e.g. Roman numeral "II" instead of "2" (matched by Steam app ID),
+  // or "Example: The Game" vs "Example The Game" (matched by loose title).
   //
   // Note: This association only works if the Humble Choice page was visited first,
   // and the current monthly games are known to this extension.
   // This is to avoid linear scan of *all* historical titles stored in extension storage.
-
-  if (!steamAppId) {
-    return;
-  }
 
   const stored = await browser.storage.local.get({'knownInfo': {}});
   if (!stored.knownInfo['__gameDisplayOrder__']) {
     return;
   }
 
+  const gameKey = looseTitleKey(gameName);
   for (const humbleTitle of stored.knownInfo['__gameDisplayOrder__']) {
-    if (humbleTitle === gameName) {
+    const info = stored.knownInfo[humbleTitle];
+    if (humbleTitle === gameName || !info) {
       continue;
     }
-    if (stored.knownInfo[humbleTitle] && stored.knownInfo[humbleTitle]['steamAppId'] === steamAppId) {
-      let altTitles = stored.knownInfo[humbleTitle]['altTitles'] || [];
+    if ((steamAppId && info['steamAppId'] === steamAppId) || looseTitleKey(humbleTitle) === gameKey) {
+      let altTitles = info['altTitles'] || [];
       if (!altTitles.includes(gameName)) {
         altTitles.push(gameName);
         await updateStoredInfo({

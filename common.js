@@ -35,6 +35,12 @@ function removeParenthesizedYearFromEnd(str) {
     return str;
 }
 
+// \p{P} is Unicode punctuation (colons, dashes, apostrophes, curly quotes).
+// \p{S} is Unicode symbols, including ™ and ®, which Steam often includes and Humble omits.
+function looseTitleKey(title) {
+  return title.replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase();
+}
+
 function observeQuerySelector(query, timeoutMillis) {
   if (!timeoutMillis) {
     timeoutMillis = 10000;
