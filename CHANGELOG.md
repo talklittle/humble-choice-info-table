@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (2026-12-01)
+
+* Updated to handle the November 2026 redesigned Humble Bundle website
+* Added data collection disclosure saying that no data is collected
+* Raised minimum Firefox version to 140
+
 ## 1.1.1 (2025-12-04)
 
 * Added extension release notes
