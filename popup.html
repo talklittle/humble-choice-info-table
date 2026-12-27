@@ -49,11 +49,28 @@
     #clearData:hover {
       background: #bb2222;
     }
-    table {
-      border-collapse: collapse;
+    /* border-radius doesn't work with border-collapse: collapse in
+       Firefox, so draw the grid lines from the cells instead. */
+    #currentTable {
+      border-collapse: separate;
+      border-spacing: 0;
+      border: 1px solid #999999;
+      border-radius: 8px;
+      overflow: hidden;
     }
-    table, th, td {
-      border: 1px solid;
+    #currentTable th,
+    #currentTable td {
+      border-right: 1px solid #999999;
+      border-bottom: 1px solid #999999;
+      padding: 2px 6px;
+    }
+    #currentTable th:last-child,
+    #currentTable td:last-child {
+      border-right: none;
+    }
+    #currentTable tr:last-child th,
+    #currentTable tr:last-child td {
+      border-bottom: none;
     }
     td {
       position: relative;
@@ -110,6 +127,11 @@
       }
       a:visited {
         color: #ccaaff;
+      }
+      #currentTable,
+      #currentTable th,
+      #currentTable td {
+        border-color: #555555;
       }
     }
   </style>
