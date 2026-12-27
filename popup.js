@@ -137,22 +137,12 @@ function buildCurrentTableRowElements(updatedInfo) {
       } else if (steamAppId) {
         steamCell.textContent = title;
         steamCell.appendChild(document.createElement('br'));
-        const link = document.createElement('a');
-        link.href = `https://store.steampowered.com/app/${steamAppId}/`;
-        const bold = document.createElement('b');
-        bold.textContent = '⚠️Go⚠️';
-        link.appendChild(bold);
-        steamCell.appendChild(link);
+        markAlertCell(steamCell, `https://store.steampowered.com/app/${steamAppId}/`, 'Go');
       } else {
         steamCell.textContent = title;
         steamCell.appendChild(document.createElement('br'));
         const searchTerm = encodeURIComponent(title);
-        const link = document.createElement('a');
-        link.href = `https://store.steampowered.com/search/?term=${searchTerm}`;
-        const bold = document.createElement('b');
-        bold.textContent = '⚠️Search⚠️';
-        link.appendChild(bold);
-        steamCell.appendChild(link);
+        markAlertCell(steamCell, `https://store.steampowered.com/search/?term=${searchTerm}`, 'Search');
       }
       row.appendChild(steamCell);
       
@@ -166,12 +156,7 @@ function buildCurrentTableRowElements(updatedInfo) {
       } else {
         // Set URL fragment and use content-opencritic-search.js to fill in the search field
         const searchTerm = encodeURIComponent(title);
-        const link = document.createElement('a');
-        link.href = `https://opencritic.com/#humble-search-${searchTerm}`;
-        const bold = document.createElement('b');
-        bold.textContent = '⚠️Search⚠️';
-        link.appendChild(bold);
-        opencriticCell.appendChild(link);
+        markAlertCell(opencriticCell, `https://opencritic.com/#humble-search-${searchTerm}`, 'Search');
       }
       row.appendChild(opencriticCell);
       
@@ -204,20 +189,10 @@ function buildCurrentTableRowElements(updatedInfo) {
         link.textContent = oneGameInfo['protonDBRating'];
         protondbCell.appendChild(link);
       } else if (steamAppId) {
-        const link = document.createElement('a');
-        link.href = `https://www.protondb.com/app/${steamAppId}`;
-        const bold = document.createElement('b');
-        bold.textContent = '⚠️Go⚠️';
-        link.appendChild(bold);
-        protondbCell.appendChild(link);
+        markAlertCell(protondbCell, `https://www.protondb.com/app/${steamAppId}`, 'Go');
       } else {
         const searchTerm = encodeURIComponent(title);
-        const link = document.createElement('a');
-        link.href = `https://www.protondb.com/search?q=${searchTerm}`;
-        const bold = document.createElement('b');
-        bold.textContent = '⚠️Search⚠️';
-        link.appendChild(bold);
-        protondbCell.appendChild(link);
+        markAlertCell(protondbCell, `https://www.protondb.com/search?q=${searchTerm}`, 'Search');
       }
       row.appendChild(protondbCell);
       
@@ -226,6 +201,18 @@ function buildCurrentTableRowElements(updatedInfo) {
   }
   
   return rows;
+}
+
+function markAlertCell(cell, href, text) {
+  cell.classList.add('alert-cell');
+  const link = document.createElement('a');
+  link.href = href;
+  link.textContent = text;
+  cell.appendChild(link);
+  const badge = document.createElement('span');
+  badge.className = 'alert-badge';
+  badge.textContent = '⚠️';
+  cell.appendChild(badge);
 }
 
 function buildCurrentMarkdown(updatedInfo) {
