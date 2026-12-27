@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 (2026-12-27)
+
+* Changed alerts to show as a corner badge with a yellow cell tint
+* Rounded popup table corners and added cell padding
+* Matched button corner radius to the table's 8px
+
 ## 1.2.0 (2026-12-01)
 
 * Updated to handle the November 2026 redesigned Humble Bundle website
